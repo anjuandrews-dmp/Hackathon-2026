@@ -1,0 +1,342 @@
+*** Prompt to generate the mock data ***
+
+You are a data generator.
+Generate a realistic, coherent mock dataset for a credit‑card token cockpit, suitable for use in a hackathon.
+The data must be internally consistent and reflect real‑world patterns, but must be entirely synthetic (no real people, no real PANs, no real phone numbers).
+
+1. General requirements
+Create data for exactly 1000 credit card customers.
+The customers could be private customers (individual persons) or corporate customers (persons representing organization).
+All customers are domiciled in Switzerland (Swiss addresses), but their transactions can occur worldwide.
+Customers belong to exactly 3 institutions:
+UBS
+PostFinance
+TopCard
+Each customer:
+Has 1 or more cards (1–4 cards is realistic).
+Can have cards from more than one institution.
+Only 2 schemes:
+VISA
+MASTERCARD
+All data must be suitable for two GUIs:
+Internal cockpit: can see all institutions and all customers.
+External cockpit: can see only one institution’s data, with limited actions and no cross‑institution PII leakage.
+
+
+2. Entities and relationships
+Model the following entities and relationships:
+
+Customer:
+
+One customer can have multiple cards.
+One instance of a customer belongs to exactly one institution.
+The same customer (person or company) can have cards belonging to another institution.
+
+Card:
+
+One card belongs to exactly one customer and one institution.
+One card can have many tokens.
+Card has a masked PAN (e.g. 411111******1234).
+Card has a scheme: VISA or MASTERCARD.
+Card has a status (e.g. ACTIVE, BLOCKED, CLOSED).
+Card can be blocked/unblocked over time; tokens linked to it must reflect this in their status history.
+
+Device:
+
+A device can hold cards of different people (important edge case).
+A device can hold several wallets and tokens of several cards.
+Device attributes (see section 3).
+Device is not necessarily unique to one institution (shared devices are allowed).
+
+Wallet:
+
+A device can have multiple wallets.
+Wallets are associated with Wallet Service Providers (WSP) such as Apple Pay, Google Pay, Samsung Pay, click‑to‑pay, etc.
+Wallets hold tokens.
+
+Token:
+
+A token links one card to one wallet or device, or to a merchant (card‑on‑file token).
+A card has many tokens.
+A device can hold several wallets and tokens of several cards.
+Each token has:
+Status, activation info, events, linked transactions, etc. (see section 3).
+Tokens can be:
+Device‑based (wallet/device tokens).
+Merchant (card‑on‑file) tokens.
+
+Token events:
+
+Each token has an event history:
+Examples: CREATED, ACTIVATED, SUSPENDED, REACTIVATED, DELETED, DECLINED, CARD_BLOCKED, CARD_UNBLOCKED.
+Events are timestamped and ordered.
+Events can trigger notifications to the customer.
+
+Transactions:
+
+Each token has linked transactions.
+Transactions include merchant, amount, currency, country, timestamp, and token reference.
+Transactions can occur worldwide, not only in Switzerland.
+
+Notifications:
+
+Events can trigger notifications (e.g. SMS, email, push).
+Include notification type, channel, timestamp, and reference to the triggering event.
+
+3. Attributes to include (based on token cockpit needs)
+For each entity, include at least the following fields.
+
+3.1 Customer
+customer_id (unique)
+institution (one of UBS, PostFinance, TopCard)
+customer type (private, corporate)
+first_name
+last_name
+date_of_birth
+domicile_country (always Switzerland)
+address_line
+postal_code
+city
+language (e.g. de, fr, it, en – realistic Swiss distribution)
+email (synthetic)
+phone_number (synthetic, Swiss format)
+
+3.2 Card
+card_id (unique)
+customer_id
+institution
+scheme (VISA or MASTERCARD)
+masked_pan (e.g. 411111******1234; never store full PAN)
+card_status (e.g. ACTIVE, BLOCKED, CLOSED)
+card_status_since (timestamp)
+card_product (e.g. Gold, Standard, Platinum)
+issue_date
+expiry_date
+billing_currency (e.g. CHF, EUR, USD)
+
+3.3 Device
+device_id (unique)
+device_name (Not mandatory: about 5% of devices must have null device_name).
+device_type (e.g. SMARTPHONE, TABLET, WEARABLE)
+os (e.g. iOS, Android, watchOS)
+institution_visibility
+For internal GUI: all devices visible.
+For external GUI: ensure no cross‑institution PII leakage (see section 7).
+
+3.4 Wallet
+wallet_id (unique)
+device_id
+wallet_service_provider (WSP), e.g.: APPLE_PAY, GOOGLE_PAY, SAMSUNG_PAY, GARMIN, CLICK_TO_PAY
+wallet_status (e.g. ACTIVE, SUSPENDED)
+created_at
+
+3.5 Token
+token_id (unique)
+card_id
+wallet_id (nullable if merchant card‑on‑file token)
+device_id (for device‑based tokens)
+token_type (e.g. DEVICE, MERCHANT_CARD_ON_FILE)
+token_status (e.g. ACTIVE, SUSPENDED, DELETED, DECLINED, EXPIRED, LINKED_TO_BLOCKED_CARD)
+activation_date
+For red path activations (direct decline), activation_date must be null.
+activation_method (e.g. SMS_OTP, IN_APP, 3DS, CALL_CENTER, TOKEN_FOR_TOKEN)
+activation_channel (e.g. APPLE_PATH, GOOGLE_PATH, SMS, IN_APP, 3DS, CONTACT_CENTER_CALL)
+activation_type (e.g. GREEN_PATH, YELLOW_PATH, RED_PATH)
+apple_activation_path (for Apple tokens; e.g. GREEN_PATH_APP, GREEN_PATH_FORCED_BY_APPLE, YELLOW_PATH, RED_PATH)
+sms_destination_mobile_number
+Use anonymized / masked format (e.g. +4179******89).
+activation_location_country (country code where activation occurred; can be outside Switzerland)
+linked_merchant_id (for merchant tokens; null for pure device tokens)
+linked_merchant_name
+For some soft tokens, you can use "UNKNOWN" to simulate missing merchant info.
+linked_wallet_services (list of wallet/service identifiers if relevant)
+card_status_context
+Information that the token is linked to a card that may now be blocked (e.g. CARD_ACTIVE, CARD_BLOCKED_CAN_BE_UNBLOCKED, CARD_PERMANENTLY_BLOCKED).
+
+3.6 Token events
+token_event_id (unique)
+token_id
+event_type (e.g. CREATED, ACTIVATED, SUSPENDED, REACTIVATED, DELETED, DECLINED, CARD_BLOCKED, CARD_UNBLOCKED)
+event_timestamp
+event_channel (e.g. SYSTEM, CONTACT_CENTER, CUSTOMER_APP)
+event_reason (e.g. STOLEN_DEVICE, FRAUD_SUSPECTED, CUSTOMER_REQUEST, PANIC_BUTTON)
+triggered_by (e.g. CUSTOMER, BANK, SYSTEM)
+
+3.7 Transactions
+transaction_id (unique)
+token_id
+card_id
+customer_id
+institution
+transaction_timestamp
+amount
+currency (e.g. CHF, EUR, USD, GBP)
+merchant_id
+merchant_name
+merchant_category_code (MCC)
+merchant_country
+authorization_status (e.g. APPROVED, DECLINED)
+channel (e.g. POS, ECOMMERCE, CONTACTLESS, IN_APP)
+Each customer should have multiple transactions across their tokens and cards.
+
+3.8 Notifications
+notification_id (unique)
+token_event_id
+customer_id
+channel (e.g. SMS, EMAIL, PUSH)
+sent_timestamp
+status (e.g. SENT, DELIVERED, FAILED)
+template_type (e.g. TOKEN_ACTIVATED, TOKEN_SUSPENDED, CARD_BLOCKED, CARD_UNBLOCKED)
+
+4. Business rules and edge cases
+Implement the following logic in the data:
+
+Token–card–wallet relationships
+
+A token links one card to one wallet/device, or to a merchant (card‑on‑file token).
+A card has many tokens.
+A device can hold several wallets and tokens of several cards.
+One device can hold cards of different people (simulate some shared devices).
+
+Token visibility and lifecycle
+
+Deleted and blocked tokens must remain visible in the data.
+Include tokens in various statuses: ACTIVE, SUSPENDED, DELETED, DECLINED, LINKED_TO_BLOCKED_CARD.
+Ensure some tokens are created after the card was blocked/unblocked to test edge cases.
+
+Panic button behavior (stolen device use case)
+
+Model a “stolen device” scenario:
+A panic button blocks all device tokens on that device.
+Panic button must never block merchant (card‑on‑file) tokens.
+Represent this via token events:
+event_type = "SUSPENDED" or BLOCKED with event_reason = "PANIC_BUTTON" for device tokens only.
+
+Activation paths
+
+There are 3 activation paths:
+Green path: no further authentication required.
+Yellow path: requires SMS OTP or contact center call.
+Red path: direct decline; token is never activated.
+Implement as:
+activation_type ∈ {GREEN_PATH, YELLOW_PATH, RED_PATH}.
+For green path:
+activation_method often IN_APP or similar.
+activation_date is set.
+token_status typically ACTIVE.
+For yellow path:
+activation_method is SMS_OTP or CALL_CENTER.
+activation_date is set.
+token_status typically ACTIVE or SUSPENDED later.
+For red path:
+activation_date must be null.
+token_status should be DECLINED or DELETED.
+For Apple tokens, include apple_activation_path with values like:
+GREEN_PATH_APP
+GREEN_PATH_FORCED_BY_APPLE
+YELLOW_PATH
+RED_PATH
+
+Customer support lifecycle scenario
+
+For a subset of cards and tokens, explicitly model the sequence:
+CARD_BLOCKED → TOKEN_SUSPENDED → CARD_UNBLOCKED → TOKEN_REACTIVATED
+Ensure the event timestamps reflect this order.
+Ensure card_status and token_status fields are consistent with the latest events.
+
+Device name nullability
+
+About 5% of device records must have device_name = null to reflect that device name is not mandatory.
+
+External GUI PII leakage constraint
+
+For the external GUI, ensure that:
+Device and wallet records do not leak cross‑institution PII when a shared device holds both a UBS card and a PostFinance card (or TopCard).
+Implement this by:
+Including an institution_visibility or similar field on device/wallet/token that indicates which institution can see which subset of data.
+Or by ensuring that when filtering by institution, only that institution’s customer/card/token details are visible, even if the device is shared.
+
+5. Use cases to support
+Ensure the data supports these views:
+
+Card view
+
+For a given card, be able to list all tokens of that card, including:
+Deleted tokens.
+Tokens created after card blocking.
+For each token, include:
+Device
+Wallet provider
+Token status
+Activation date
+Activation method
+Merchant (if applicable)
+Token detail view
+
+For a given token, be able to show:
+Full event history (ordered).
+Transactions performed using that token.
+Notifications sent due to token events.
+Stolen device view
+
+For a given device, be able to list:
+All tokens on that device.
+A “panic button” action that blocks all device tokens (but not merchant tokens).
+Data must clearly show which tokens were blocked by panic button events.
+Activation risk info view
+
+For a given token, be able to show:
+Activation channel.
+SMS number (masked).
+Activation location (country).
+Apple activation path (for Apple tokens).
+This should allow spotting anomalies (e.g. Swiss customer, activation in a far‑away country).
+Customer support lifecycle
+
+Data must allow customer support to see and drive the sequence:
+CARD_BLOCKED → TOKEN_SUSPENDED → CARD_UNBLOCKED → TOKEN_REACTIVATED.
+
+6. Data realism requirements
+Use realistic:
+Swiss/European names, Swiss cities, and Swiss postal codes.
+Email formats.
+Swiss Phone number formats (but anonymized/masked where needed).
+PANs must always be masked (never full PANs).
+Transactions:
+Use realistic amounts and currencies.
+Use realistic merchant names and MCCs.
+Spread transactions over a realistic time range (e.g. last 2–3 years).
+Include both domestic (Switzerland) and international merchants.
+7. Output format
+Produce the data in a way that can be easily exported to both JSON and CSV.
+Return the data as separate logical tables, each with a clear schema.
+
+Generate the following tables:
+
+customers
+cards
+devices
+wallets
+tokens
+token_events
+transactions
+notifications
+For each table:
+
+First, output a JSON array of objects.
+
+Then, output a CSV representation with:
+
+A header row.
+One row per record.
+Clearly label each section like:
+
+### customers_json
+### customers_csv
+### cards_json
+### cards_csv
+… and so on for all tables.
+Ensure that:
+
+IDs and foreign keys are consistent across tables.
+The dataset is self‑contained and can be downloaded and used directly as JSON and CSV files for the hackathon.
